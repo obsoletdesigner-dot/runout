@@ -191,3 +191,34 @@ def sha256_chunk(path: str, chunk: Chunk) -> str:
         for block in iter_chunk_payload(f, chunk):
             h.update(block)
     return h.hexdigest()
+
+
+# KSDATAFORMAT_SUBTYPE_PCM: subformato de WAVE_FORMAT_EXTENSIBLE equivalente a PCM entero.
+PCM_SUBTYPE_GUID = bytes.fromhex("0100000000001000800000aa00389b71")
+_WAVE_FORMAT_PCM = 1
+_WAVE_FORMAT_EXTENSIBLE = 0xFFFE
+
+
+@dataclass
+class FmtInfo:
+    is_pcm: bool          # True si audio_format==1, o ==0xFFFE con el SubFormat PCM
+    channels: int
+    sample_rate: int
+    bits_per_sample: int
+
+
+def read_fmt(path: str, chunk: Chunk) -> FmtInfo:
+    """Decodifica el chunk ``fmt ``: PCM entero normal, o PCM dentro de un
+    WAVE_FORMAT_EXTENSIBLE (identificado por su GUID de subformato)."""
+    raw = read_chunk_bytes(path, chunk)
+    if len(raw) < 16:
+        raise RiffError(tr("The 'fmt ' chunk is too small (%d bytes).") % len(raw))
+    audio_format, channels, sample_rate, _byte_rate, _block_align, bits = \
+        struct.unpack_from("<HHIIHH", raw, 0)
+    is_pcm = audio_format == _WAVE_FORMAT_PCM
+    if audio_format == _WAVE_FORMAT_EXTENSIBLE and len(raw) >= 16 + 2:
+        cb_size = struct.unpack_from("<H", raw, 16)[0]
+        if cb_size >= 22 and len(raw) >= 16 + 2 + 22:
+            sub_format = raw[16 + 2 + 2 + 4:16 + 2 + 2 + 4 + 16]
+            is_pcm = sub_format == PCM_SUBTYPE_GUID
+    return FmtInfo(is_pcm=is_pcm, channels=channels, sample_rate=sample_rate, bits_per_sample=bits)

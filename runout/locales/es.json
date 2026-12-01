@@ -295,6 +295,7 @@
   "Television": "Televisión",
   "Text encoding of LIST-INFO (INAM, IART, IENG…).": "Codificación del texto de LIST-INFO (INAM, IART, IENG…).",
   "The %s field read back (%r) does not match what was written (%r).": "El campo %s releído (%r) no coincide con el escrito (%r).",
+  "The 'fmt ' chunk is too small (%d bytes).": "El chunk 'fmt ' es demasiado pequeño (%d bytes).",
   "The CSV is empty.": "El CSV está vacío.",
   "The FLAC file has no STREAMINFO block.": "El archivo FLAC no tiene bloque STREAMINFO.",
   "The FLAC metadata is truncated.": "Los metadatos FLAC están truncados.",
