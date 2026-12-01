@@ -119,6 +119,99 @@ def test_last_folder_is_absolute_for_relative_paths(window, tmp_path, monkeypatc
     assert window.settings.value("last_dir") == str(tmp_path)
 
 
+def _make_wav(path: str, n_frames: int) -> None:
+    import struct
+    from runout.core.redbook import BYTES_PER_FRAME
+    data = b"\x01\x00\xff\x00" * (n_frames * BYTES_PER_FRAME // 4)
+    fmt = struct.pack("<4sIHHIIHH", b"fmt ", 16, 1, 2, 44100, 44100 * 4, 4, 16)
+    body = b"WAVE" + fmt + struct.pack("<4sI", b"data", len(data)) + data
+    with open(path, "wb") as f:
+        f.write(b"RIFF" + struct.pack("<I", len(body)) + body)
+
+
+def test_bincue_tab_disables_track_actions_and_open_ddp(window):
+    window.tabs.setCurrentIndex(2)
+    for key in window._track_actions:
+        assert not window._actions[key].isEnabled()
+    assert not window._actions["open_ddp"].isEnabled()
+    window.tabs.setCurrentIndex(0)
+    for key in window._track_actions:
+        assert window._actions[key].isEnabled()
+
+
+def test_drop_is_ignored_on_bincue_tab(window, tmp_path):
+    a = _copy(tmp_path, "sample.flac", "a.flac")
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(a)])
+    ev = QDropEvent(QPointF(5, 5), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier)
+
+    window.tabs.setCurrentIndex(2)
+    window.dropEvent(ev)
+    assert window.model.entries == []
+
+
+def test_close_blocked_while_ddp_or_bincue_exporting(window, monkeypatch):
+    from PySide6.QtGui import QCloseEvent
+    from PySide6.QtWidgets import QMessageBox
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: QMessageBox.Ok)
+    monkeypatch.setattr(window.ddp_panel, "is_extracting", lambda: True)
+    ev = QCloseEvent()
+    window.closeEvent(ev)
+    assert not ev.isAccepted()
+
+    monkeypatch.setattr(window.ddp_panel, "is_extracting", lambda: False)
+    monkeypatch.setattr(window.bincue_panel, "is_exporting", lambda: True)
+    ev2 = QCloseEvent()
+    window.closeEvent(ev2)
+    assert not ev2.isAccepted()
+
+
+def test_bincue_export_creates_a_pdf_and_tolerates_pdf_failure(window, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: QMessageBox.Ok)
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: QMessageBox.Ok)
+
+    wav = str(tmp_path / "01.wav")
+    _make_wav(wav, 400)
+    window.model.add_paths([wav])
+    window.tabs.setCurrentIndex(2)
+
+    panel = window.bincue_panel
+    project = panel.model.build_project()
+    dest_parent = str(tmp_path / "parent")
+    os.makedirs(dest_parent)
+    panel._dest_dir = dest_parent
+    panel.name_edit.setText("album")
+    panel._start_export(project, confirmed_overburn=False)
+
+    import time
+    deadline = time.time() + 10
+    while panel.is_exporting() and time.time() < deadline:
+        QApplication.processEvents()
+        time.sleep(0.01)
+    assert not panel.is_exporting()
+    out = os.path.join(dest_parent, "album")
+    assert os.path.isfile(os.path.join(out, "album_PQ_Sheet.pdf"))
+
+    # ahora se simula que el renderizado del PDF falla: la exportación ya
+    # verificada no debe deshacerse por eso
+    out2_parent = str(tmp_path / "parent2")
+    os.makedirs(out2_parent)
+    panel._dest_dir = out2_parent
+    import runout.ui.pq_sheet_pdf as pq_sheet_pdf
+    monkeypatch.setattr(pq_sheet_pdf, "render_pdf",
+                        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no pdf")))
+    panel._start_export(panel.model.build_project(), confirmed_overburn=False)
+    deadline = time.time() + 10
+    while panel.is_exporting() and time.time() < deadline:
+        QApplication.processEvents()
+        time.sleep(0.01)
+    out2 = os.path.join(out2_parent, "album")
+    assert os.path.isfile(os.path.join(out2, "album.bin"))
+    assert os.path.isfile(os.path.join(out2, "album.cue"))
+    assert not os.path.isfile(os.path.join(out2, "album_PQ_Sheet.pdf"))
+
+
 def test_unexpected_errors_go_to_the_log(window, monkeypatch):
     from PySide6.QtCore import QTimer
     from runout.ui.errors import install_excepthook
