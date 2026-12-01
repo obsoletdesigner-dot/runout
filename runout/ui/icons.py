@@ -99,7 +99,7 @@ def _disc(p: QPainter):
 
 
 TOOLBAR = {"add_files": _file_plus, "add_folder": _folder, "csv": _table, "remove": _remove,
-           "reload": _reload, "log": _log, "prefs": _sliders, "disc": _disc, "open_ddp": _folder}
+           "reload": _reload, "log": _log, "prefs": _sliders, "disc": _disc, "open_ddp": _disc}
 
 
 def toolbar_icon(name: str, color: QColor) -> QIcon:

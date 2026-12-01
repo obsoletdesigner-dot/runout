@@ -195,7 +195,8 @@ class MainWindow(QMainWindow):
         act("reload", tr("Reload"), self.reload_all, QKeySequence.Refresh,
             tip=tr("Discards unsaved changes and reads the files again"))
         self._track_actions = ["add_files", "add_folder", "csv", "remove", "reload"]
-        act("open_ddp", tr("Open DDP folder…"), self.ddp_panel.open_folder_dialog,
+        tb.addSeparator()
+        act("open_ddp", tr("Open DDP folder"), self.ddp_panel.open_folder_dialog,
             tip=tr("Opens a DDP folder to read its tracks"))
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
@@ -303,6 +304,10 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
+        if self.tabs.currentIndex() == 1:      # pestaña DDP: una carpeta se abre como imagen DDP
+            if len(paths) == 1 and os.path.isdir(paths[0]):
+                self.ddp_panel.open_folder(paths[0])
+            return
         self.add_paths(paths)
 
     def add_paths(self, paths: list[str]) -> None:

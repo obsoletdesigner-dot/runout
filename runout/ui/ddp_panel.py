@@ -128,7 +128,7 @@ class DdpPanel(QWidget):
             self.table.setColumnWidth(col, width)
         h.setSectionResizeMode(Col.TITLE, QHeaderView.Stretch)
 
-        self.extract_btn = QPushButton(tr("Import tracks…"))
+        self.extract_btn = QPushButton(tr("Import tracks"))
         self.extract_btn.setToolTip(tr("Creates a WAV per track (with its title, ISRC and album "
                                        "already set) and loads them in the Tracks tab to add more "
                                        "metadata before saving."))
@@ -169,6 +169,8 @@ class DdpPanel(QWidget):
         self.model.set_image(image)
         self.path_label.setText(image.path)
         self.path_label.setObjectName("")
+        self.path_label.style().unpolish(self.path_label)
+        self.path_label.style().polish(self.path_label)
         bits = []
         if image.album_title:
             title = image.album_title
