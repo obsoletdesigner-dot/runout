@@ -36,9 +36,10 @@ def render_pq_sheet(project, bin_md5: str, cue_md5: str, padding_log: dict,
     lines.append(" | ".join(header))
     for t in project.tracks:
         idx00 = frame_to_mmssff(t.start_frame) if t.pause_frames else "-"
+        audible_frames = t.end_frame - t.index01_frame   # sectores de audio, sin la pausa
         row = [str(t.number), t.title or "-", t.isrc or "-", idx00,
-              frame_to_mmssff(t.index01_frame), frame_to_mmssff(t.length_frames + t.pause_frames),
-              str(t.length_frames), str(padding_log.get(t.number, 0))]
+              frame_to_mmssff(t.index01_frame), frame_to_mmssff(t.length_frames),
+              str(audible_frames), str(padding_log.get(t.number, 0))]
         lines.append(" | ".join(row))
     lines.append("")
     if project.tracks:

@@ -24,7 +24,8 @@ from runout.core.bincue.errors import (BinCueChecksumMismatch, BinCuePathError, 
 from runout.core.bincue.legal import DISCLAIMER  # noqa: E402
 from runout.core.bincue.model import BinCueProject, BinCueTrack  # noqa: E402
 from runout.core.bincue.writer import write_master  # noqa: E402
-from runout.core.redbook import BYTES_PER_FRAME, MAX_TRACKS, MIN_TRACK_FRAMES  # noqa: E402
+from runout.core.redbook import (BYTES_PER_FRAME, MAX_TRACKS, MIN_TRACK_FRAMES,  # noqa: E402
+                                 frame_to_mmssff)
 from runout.i18n import tr  # noqa: E402
 
 ISRC_1 = "USABC2500001"
@@ -227,6 +228,31 @@ def test_pq_sheet_has_disclaimer_and_padding(tmp_path):
     assert tr(DISCLAIMER) in text
     assert str(BYTES_PER_FRAME - 10) in text   # bytes de padding de la pista 1
     assert os.path.isfile(os.path.splitext(result.pq_sheet_path)[0] + ".pdf") is False  # el .pdf lo hace la UI
+
+
+def test_pq_sheet_duration_and_sectors_do_not_double_count_the_pause(tmp_path):
+    """Duration = pausa + audio (como el Duration del lector DDP); Sectors = solo audio."""
+    p1 = str(tmp_path / "01.wav")
+    p2 = str(tmp_path / "02.wav")
+    _wav(p1, 400, 1)
+    _wav(p2, 500, 2)
+    project = _project([_track(1, p1), _track(2, p2, index01_frame=150)])   # 2s de pausa
+    result = write_master(project, str(tmp_path / "out"), "a")
+    assert result.ok, result.message
+    t2 = result.project.tracks[1]
+    assert t2.pause_frames == 150
+    assert t2.length_frames == 150 + 500          # pausa + audio, sin duplicar
+    with open(result.pq_sheet_path, encoding="utf-8") as f:
+        text = f.read()
+    for line in text.splitlines():
+        if line.startswith("2 |"):
+            cols = [c.strip() for c in line.split("|")]
+            # #, title, isrc, INDEX00, INDEX01, Duration, Sectors, Padding
+            assert cols[5] == frame_to_mmssff(150 + 500)
+            assert cols[6] == "500"                # sectores de audio, sin la pausa
+            break
+    else:
+        pytest.fail("track 2 row not found in the PQ sheet")
 
 
 def test_read_strict_verifies_freshly_written_output(tmp_path):

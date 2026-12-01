@@ -32,21 +32,26 @@ def _build_html(project, result) -> str:
     rows = []
     for t in project.tracks:
         idx00 = frame_to_mmssff(t.start_frame) if t.pause_frames else "–"
+        audible_frames = t.end_frame - t.index01_frame   # sectores de audio, sin la pausa
         rows.append(
-            "<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
+            "<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td>"
+            "<td>%d</td><td>%d</td></tr>"
             % (t.number, html.escape(t.title or "–"), html.escape(t.isrc or "–"), idx00,
-              frame_to_mmssff(t.index01_frame), frame_to_mmssff(t.length_frames)))
+              frame_to_mmssff(t.index01_frame), frame_to_mmssff(t.length_frames), audible_frames,
+              result.padding_log.get(t.number, 0)))
     disc_bits = [b for b in (project.performer,
                              ("CATALOG " + project.catalog) if project.catalog else "") if b]
     return """
+    <style>td, th { white-space: nowrap; }</style>
     <h2>%s &mdash; PQ Sheet</h2>
     <p>MD5 (.bin): %s<br>MD5 (.cue): %s</p>
     <p>%s</p>
     <table border="1" cellspacing="0" cellpadding="4">
-    <tr><th>#</th><th>%s</th><th>ISRC</th><th>INDEX 00</th><th>INDEX 01</th><th>%s</th></tr>
+    <tr><th>#</th><th>%s</th><th>ISRC</th><th>INDEX 00</th><th>INDEX 01</th><th>%s</th>
+    <th>%s</th><th>%s</th></tr>
     %s
     </table>
     <p>%s</p>
     """ % (html.escape(project.album_title or ""), result.bin_md5, result.cue_md5,
-          html.escape(" · ".join(disc_bits)), tr("Title"), tr("Duration"), "".join(rows),
-          html.escape(tr(DISCLAIMER)))
+          html.escape(" · ".join(disc_bits)), tr("Title"), tr("Duration"), tr("Sectors"),
+          tr("Padding (bytes)"), "".join(rows), html.escape(tr(DISCLAIMER)))

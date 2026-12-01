@@ -313,7 +313,7 @@ class BinCuePanel(QWidget):
     def _render_pdf(self, result: WriteResult) -> str:
         try:
             from .pq_sheet_pdf import render_pdf
-            render_pdf(self.model.build_project(), result)
+            render_pdf(result.project, result)
         except Exception as exc:
             return tr("Could not create the PDF PQ sheet (the .bin/.cue/.txt are fine): %s") % exc
         return ""

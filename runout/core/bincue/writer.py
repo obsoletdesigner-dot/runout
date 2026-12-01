@@ -39,6 +39,7 @@ class WriteResult:
     bin_md5: str = ""
     cue_md5: str = ""
     overburn: str = "ok"
+    project: object = None   # el BinCueProject ya con start/index01/end calculados (layout_tracks)
 
 
 def _padded_length(raw_length: int) -> int:
@@ -141,7 +142,7 @@ def write_master(project, dest_dir: str, project_name: str, *, confirmed_overbur
     return WriteResult(ok=True, bin_path=final_bin, cue_path=final_cue,
                       checksum_path=final_checksum, pq_sheet_path=final_pq,
                       padding_log=padding_log, warnings=warn,
-                      bin_md5=bin_md5, cue_md5=cue_md5, overburn=status)
+                      bin_md5=bin_md5, cue_md5=cue_md5, overburn=status, project=project)
 
 
 def _frames_text(frames: int) -> str:
