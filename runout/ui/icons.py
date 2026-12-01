@@ -98,8 +98,17 @@ def _disc(p: QPainter):
     p.drawArc(QRectF(6, 6, 12, 12), 200 * 16, 110 * 16)
 
 
+def _master(p: QPainter):
+    p.drawEllipse(QRectF(2, 5, 14, 14))
+    p.drawEllipse(QRectF(7, 10, 4, 4))
+    path = QPainterPath()
+    path.moveTo(14, 16); path.lineTo(17.5, 20); path.lineTo(23, 11)
+    p.drawPath(path)
+
+
 TOOLBAR = {"add_files": _file_plus, "add_folder": _folder, "csv": _table, "remove": _remove,
-           "reload": _reload, "log": _log, "prefs": _sliders, "disc": _disc, "open_ddp": _disc}
+           "reload": _reload, "log": _log, "prefs": _sliders, "disc": _disc, "open_ddp": _disc,
+           "master": _master}
 
 
 def toolbar_icon(name: str, color: QColor) -> QIcon:

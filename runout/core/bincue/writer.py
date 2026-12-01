@@ -36,6 +36,9 @@ class WriteResult:
     warnings: list = field(default_factory=list)
     needs_overburn_confirm: bool = False
     padding_log: dict = field(default_factory=dict)   # número de pista -> bytes de padding
+    bin_md5: str = ""
+    cue_md5: str = ""
+    overburn: str = "ok"
 
 
 def _padded_length(raw_length: int) -> int:
@@ -137,7 +140,8 @@ def write_master(project, dest_dir: str, project_name: str, *, confirmed_overbur
     warn = [tr("The disc exceeds 79:59:74 (overburn).")] if status == "warn" else []
     return WriteResult(ok=True, bin_path=final_bin, cue_path=final_cue,
                       checksum_path=final_checksum, pq_sheet_path=final_pq,
-                      padding_log=padding_log, warnings=warn)
+                      padding_log=padding_log, warnings=warn,
+                      bin_md5=bin_md5, cue_md5=cue_md5, overburn=status)
 
 
 def _frames_text(frames: int) -> str:

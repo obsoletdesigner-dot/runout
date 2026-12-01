@@ -15,6 +15,7 @@ from ..core import formats, writer
 from ..core.csv_import import parse_csv
 from ..i18n import tr, tr_n
 from . import theme
+from .bincue_panel import BinCuePanel
 from .ddp_panel import DdpPanel
 from .editor_panel import EditorPanel
 from .icons import app_icon, toolbar_icon
@@ -119,9 +120,11 @@ class MainWindow(QMainWindow):
         v.addLayout(bottom)
 
         self.ddp_panel = DdpPanel()
+        self.bincue_panel = BinCuePanel()
         self.tabs = QTabWidget()
         self.tabs.addTab(central, tr("Tracks"))
         self.tabs.addTab(self.ddp_panel, tr("DDP"))
+        self.tabs.addTab(self.bincue_panel, tr("BIN/CUE"))
         self.setCentralWidget(self.tabs)
 
         # --- registro (oculto por defecto) -------------------------------------
@@ -152,6 +155,7 @@ class MainWindow(QMainWindow):
         self.model.changed.connect(self._update_save_button)
         self._update_save_button()
         self.ddp_panel.imported.connect(self._on_ddp_imported)
+        self.model.changed.connect(self._maybe_refresh_bincue)
         self.tabs.currentChanged.connect(self._on_tab_changed)
         self._on_tab_changed(self.tabs.currentIndex())
 
@@ -213,6 +217,7 @@ class MainWindow(QMainWindow):
         for key, a in self._actions.items():
             a.setIcon(toolbar_icon(key, color))
         self.tabs.setTabIcon(1, toolbar_icon("disc", color))
+        self.tabs.setTabIcon(2, toolbar_icon("master", color))
 
     def open_preferences(self):
         dialog = PreferencesDialog(self.prefs, self)
@@ -280,7 +285,16 @@ class MainWindow(QMainWindow):
         on_tracks = index == 0
         for key in self._track_actions:
             self._actions[key].setEnabled(on_tracks)
-        self._actions["open_ddp"].setEnabled(not on_tracks)
+        self._actions["open_ddp"].setEnabled(index == 1)
+        if index == 2:
+            self._refresh_bincue()
+
+    def _refresh_bincue(self) -> None:
+        self.bincue_panel.set_entries([e for e in self.model.entries if not e.status.error])
+
+    def _maybe_refresh_bincue(self) -> None:
+        if self.tabs.currentIndex() == 2:
+            self._refresh_bincue()
 
     def _on_ddp_imported(self, paths: list[str]) -> None:
         self.tabs.setCurrentIndex(0)
@@ -304,9 +318,12 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
-        if self.tabs.currentIndex() == 1:      # pestaña DDP: una carpeta se abre como imagen DDP
+        tab = self.tabs.currentIndex()
+        if tab == 1:      # pestaña DDP: una carpeta se abre como imagen DDP
             if len(paths) == 1 and os.path.isdir(paths[0]):
                 self.ddp_panel.open_folder(paths[0])
+            return
+        if tab == 2:      # pestaña BIN/CUE: las pistas vienen de la pestaña Pistas, no de aquí
             return
         self.add_paths(paths)
 
@@ -569,6 +586,10 @@ class MainWindow(QMainWindow):
             return
         if self.ddp_panel.is_extracting():
             QMessageBox.information(self, APP_NAME, tr("Wait for the DDP import to finish."))
+            event.ignore()
+            return
+        if self.bincue_panel.is_exporting():
+            QMessageBox.information(self, APP_NAME, tr("Wait for the BIN/CUE export to finish."))
             event.ignore()
             return
         if any(e.dirty for e in self.model.entries) and QMessageBox.question(
