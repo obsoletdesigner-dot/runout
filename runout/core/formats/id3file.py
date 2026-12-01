@@ -165,16 +165,36 @@ def _read_chunk(path: str, chunk: IffChunk) -> bytes:
         return f.read(chunk.size)
 
 
-def _aiff_length_ms(comm: bytes) -> int | None:
+@dataclass
+class AiffCommInfo:
+    channels: int
+    num_sample_frames: int
+    bits_per_sample: int
+    sample_rate: float
+
+
+def read_comm(comm: bytes) -> AiffCommInfo | None:
+    """Decodifica el chunk COMM: canales, nº de frames, bits y la frecuencia de
+    muestreo (un IEEE 754 extendido de 80 bits, big-endian)."""
     if len(comm) < 18:
         return None
+    channels = struct.unpack(">H", comm[0:2])[0]
     frames = struct.unpack(">I", comm[2:6])[0]
+    bits = struct.unpack(">H", comm[6:8])[0]
     exponent = struct.unpack(">H", comm[8:10])[0] & 0x7FFF
     mantissa = struct.unpack(">Q", comm[10:18])[0]
     if not mantissa:
         return None
     rate = mantissa * 2.0 ** (exponent - 16383 - 63)
-    return int(frames * 1000 / rate) if rate else None
+    if not rate:
+        return None
+    return AiffCommInfo(channels=channels, num_sample_frames=frames, bits_per_sample=bits,
+                        sample_rate=rate)
+
+
+def _aiff_length_ms(comm: bytes) -> int | None:
+    info = read_comm(comm)
+    return int(info.num_sample_frames * 1000 / info.sample_rate) if info else None
 
 
 class AiffHandler(Id3Handler):
