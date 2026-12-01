@@ -7,14 +7,15 @@ from PySide6.QtCore import QSettings, QSize, Qt, QThread
 from PySide6.QtGui import QAction, QColor, QKeySequence
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QDockWidget, QFileDialog, QHBoxLayout,
                                QLabel, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
-                               QPushButton, QRadioButton, QSizePolicy, QSplitter, QToolBar,
-                               QVBoxLayout, QWidget)
+                               QPushButton, QRadioButton, QSizePolicy, QSplitter, QTabWidget,
+                               QToolBar, QVBoxLayout, QWidget)
 
 from .. import APP_NAME
 from ..core import formats, writer
 from ..core.csv_import import parse_csv
 from ..i18n import tr, tr_n
 from . import theme
+from .ddp_panel import DdpPanel
 from .editor_panel import EditorPanel
 from .icons import app_icon, toolbar_icon
 from .preferences import Preferences, PreferencesDialog
@@ -116,7 +117,12 @@ class MainWindow(QMainWindow):
         v.setSpacing(8)
         v.addWidget(splitter, 1)
         v.addLayout(bottom)
-        self.setCentralWidget(central)
+
+        self.ddp_panel = DdpPanel()
+        self.tabs = QTabWidget()
+        self.tabs.addTab(central, tr("Tracks"))
+        self.tabs.addTab(self.ddp_panel, tr("DDP"))
+        self.setCentralWidget(self.tabs)
 
         # --- registro (oculto por defecto) -------------------------------------
         self.log = QPlainTextEdit()
@@ -145,6 +151,9 @@ class MainWindow(QMainWindow):
         self.model.modelReset.connect(self._selection_changed)
         self.model.changed.connect(self._update_save_button)
         self._update_save_button()
+        self.ddp_panel.imported.connect(self._on_ddp_imported)
+        self.tabs.currentChanged.connect(self._on_tab_changed)
+        self._on_tab_changed(self.tabs.currentIndex())
 
         hints = QApplication.styleHints()
         if hasattr(hints, "colorSchemeChanged"):
@@ -185,6 +194,9 @@ class MainWindow(QMainWindow):
             tip=tr("Removes the selected tracks from the list (does not delete files)"))
         act("reload", tr("Reload"), self.reload_all, QKeySequence.Refresh,
             tip=tr("Discards unsaved changes and reads the files again"))
+        self._track_actions = ["add_files", "add_folder", "csv", "remove", "reload"]
+        act("open_ddp", tr("Open DDP folder…"), self.ddp_panel.open_folder_dialog,
+            tip=tr("Opens a DDP folder to read its tracks"))
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         tb.addWidget(spacer)
@@ -199,6 +211,7 @@ class MainWindow(QMainWindow):
         color = QColor(theme.current().text)
         for key, a in self._actions.items():
             a.setIcon(toolbar_icon(key, color))
+        self.tabs.setTabIcon(1, toolbar_icon("disc", color))
 
     def open_preferences(self):
         dialog = PreferencesDialog(self.prefs, self)
@@ -261,6 +274,16 @@ class MainWindow(QMainWindow):
             self.summary.setText(" · ".join(parts))
         else:
             self.summary.setText("")
+
+    def _on_tab_changed(self, index: int) -> None:
+        on_tracks = index == 0
+        for key in self._track_actions:
+            self._actions[key].setEnabled(on_tracks)
+        self._actions["open_ddp"].setEnabled(not on_tracks)
+
+    def _on_ddp_imported(self, paths: list[str]) -> None:
+        self.tabs.setCurrentIndex(0)
+        self.add_paths(paths)
 
     def _target_rows(self) -> list[int]:
         rows = self.table.selected_rows()
@@ -537,6 +560,10 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event):
         if self._thread is not None:
             QMessageBox.information(self, APP_NAME, tr("Wait for the save to finish."))
+            event.ignore()
+            return
+        if self.ddp_panel.is_extracting():
+            QMessageBox.information(self, APP_NAME, tr("Wait for the DDP import to finish."))
             event.ignore()
             return
         if any(e.dirty for e in self.model.entries) and QMessageBox.question(

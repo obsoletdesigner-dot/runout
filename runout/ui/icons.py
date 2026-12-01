@@ -91,8 +91,15 @@ def _sliders(p: QPainter):
         p.restore()
 
 
+def _disc(p: QPainter):
+    p.drawEllipse(QRectF(3, 3, 18, 18))
+    p.drawEllipse(QRectF(10.5, 10.5, 3, 3))
+    p.drawArc(QRectF(6, 6, 12, 12), 20 * 16, 110 * 16)
+    p.drawArc(QRectF(6, 6, 12, 12), 200 * 16, 110 * 16)
+
+
 TOOLBAR = {"add_files": _file_plus, "add_folder": _folder, "csv": _table, "remove": _remove,
-           "reload": _reload, "log": _log, "prefs": _sliders}
+           "reload": _reload, "log": _log, "prefs": _sliders, "disc": _disc, "open_ddp": _folder}
 
 
 def toolbar_icon(name: str, color: QColor) -> QIcon:
