@@ -110,6 +110,12 @@ class DdpPanel(QWidget):
         top = QHBoxLayout()
         top.addWidget(self.path_label, 1)
 
+        self.trademark_note = QLabel(tr(
+            "DDP is a registered trademark of Doug Carson & Associates (DCA). This is an "
+            "independent implementation, not affiliated with or certified by DCA."))
+        self.trademark_note.setObjectName("muted")
+        self.trademark_note.setWordWrap(True)
+
         self.info_label = QLabel("")
         self.info_label.setObjectName("muted")
 
@@ -146,6 +152,7 @@ class DdpPanel(QWidget):
 
         layout = QVBoxLayout(self)
         layout.addLayout(top)
+        layout.addWidget(self.trademark_note)
         layout.addWidget(self.info_label)
         layout.addWidget(self.table, 1)
         layout.addLayout(bottom)
