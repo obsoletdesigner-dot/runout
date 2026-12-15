@@ -41,10 +41,12 @@ def _build_html(project, result) -> str:
               result.padding_log.get(t.number, 0)))
     disc_bits = [b for b in (project.performer,
                              ("CATALOG " + project.catalog) if project.catalog else "") if b]
+    cdtext_line = (tr("CD-Text: %d packs") % result.cdtext_packs if result.cdtext_path
+                  else tr("CD-Text: not included"))
     return """
     <style>td, th { white-space: nowrap; }</style>
     <h2>%s &mdash; PQ Sheet</h2>
-    <p>MD5 (.bin): %s<br>MD5 (.cue): %s</p>
+    <p>MD5 (.bin): %s<br>MD5 (.cue): %s<br>%s</p>
     <p>%s</p>
     <table border="1" cellspacing="0" cellpadding="4">
     <tr><th>#</th><th>%s</th><th>ISRC</th><th>INDEX 00</th><th>INDEX 01</th><th>%s</th>
@@ -53,5 +55,6 @@ def _build_html(project, result) -> str:
     </table>
     <p>%s</p>
     """ % (html.escape(project.album_title or ""), result.bin_md5, result.cue_md5,
-          html.escape(" · ".join(disc_bits)), tr("Title"), tr("Duration"), tr("Sectors"),
-          tr("Padding (bytes)"), "".join(rows), html.escape(tr(DISCLAIMER)))
+          html.escape(cdtext_line), html.escape(" · ".join(disc_bits)), tr("Title"),
+          tr("Duration"), tr("Sectors"), tr("Padding (bytes)"), "".join(rows),
+          html.escape(tr(DISCLAIMER)))

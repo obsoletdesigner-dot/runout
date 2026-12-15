@@ -306,6 +306,10 @@ class BinCuePanel(QWidget):
             return
         pdf_warning = self._render_pdf(result)
         msg = tr("Master created and verified: %s") % result.cue_path
+        if result.cdtext_path:
+            msg += "\n" + tr("CD-Text included: %s") % result.cdtext_path
+        if result.warnings:
+            msg += "\n\n" + "\n".join(result.warnings)
         if pdf_warning:
             msg += "\n\n" + pdf_warning
         QMessageBox.information(self, tr("Create master"), msg)

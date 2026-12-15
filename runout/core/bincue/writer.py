@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from ...i18n import tr
+from . import cdtext as cdtext_module
 from . import cue as cue_module
 from . import pq_sheet
 from . import rules
@@ -40,6 +41,8 @@ class WriteResult:
     cue_md5: str = ""
     overburn: str = "ok"
     project: object = None   # el BinCueProject ya con start/index01/end calculados (layout_tracks)
+    cdtext_path: str = ""   # vacío si no había nada que codificar o no cupo en un bloque
+    cdtext_packs: int = 0
 
 
 def _padded_length(raw_length: int) -> int:
@@ -98,51 +101,71 @@ def write_master(project, dest_dir: str, project_name: str, *, confirmed_overbur
 
     bin_name, cue_name = project_name + ".bin", project_name + ".cue"
     pq_name = project_name + "_PQ_Sheet.txt"
+    cdt_name = project_name + ".cdt"
     bin_tmp = os.path.join(dest_dir, bin_name + ".tmp")
     cue_tmp = os.path.join(dest_dir, cue_name + ".tmp")
     checksum_tmp = os.path.join(dest_dir, "CHECKSUM.MD5.tmp")
     pq_tmp = os.path.join(dest_dir, pq_name + ".tmp")
+    cdt_tmp = os.path.join(dest_dir, cdt_name + ".tmp")
     final_bin = os.path.join(dest_dir, bin_name)
     final_cue = os.path.join(dest_dir, cue_name)
     final_checksum = os.path.join(dest_dir, "CHECKSUM.MD5")
     final_pq = os.path.join(dest_dir, pq_name)
+    final_cdt = os.path.join(dest_dir, cdt_name)
 
     total_bytes = sum(t.pause_frames * BYTES_PER_FRAME + lengths_frames[t.number] * BYTES_PER_FRAME
                       for t in project.tracks)
     padding_log: dict = {}
+    cdtext_result = cdtext_module.build_cdtext(project)
+    cdtext_warnings = [cdtext_result.warning] if cdtext_result.warning else []
+    cdtext_pack_count = len(cdtext_result.packs) // 18 if cdtext_result.packs else 0
 
     try:
         bin_md5 = _write_bin(bin_tmp, project.tracks, audio, padding_log, on_progress, total_bytes)
-        cue_text = cue_module.serialize_cue(project, bin_name, bin_md5)
+        cdt_md5 = ""
+        if cdtext_result.packs is not None:
+            with open(cdt_tmp, "wb") as f:
+                f.write(cdtext_result.packs)
+            cdt_md5 = hashlib.md5(cdtext_result.packs).hexdigest()
+        cue_text = cue_module.serialize_cue(project, bin_name, bin_md5,
+                                            cdt_name if cdtext_result.packs is not None else "")
         with open(cue_tmp, "wb") as f:
             f.write(cue_text.encode("latin-1"))
         cue_md5 = hashlib.md5(cue_text.encode("latin-1")).hexdigest()
+        checksum_lines = "%s *%s\r\n%s *%s\r\n" % (bin_md5, bin_name, cue_md5, cue_name)
+        if cdt_md5:
+            checksum_lines += "%s *%s\r\n" % (cdt_md5, cdt_name)
         with open(checksum_tmp, "wb") as f:
-            f.write(("%s *%s\r\n%s *%s\r\n" % (bin_md5, bin_name, cue_md5, cue_name)).encode("ascii"))
-        pq_text = pq_sheet.render_pq_sheet(project, bin_md5, cue_md5, padding_log, status)
+            f.write(checksum_lines.encode("ascii"))
+        pq_text = pq_sheet.render_pq_sheet(project, bin_md5, cue_md5, padding_log, status,
+                                           cdtext_packs=cdtext_pack_count)
         with open(pq_tmp, "w", encoding="utf-8") as f:
             f.write(pq_text)
     except OSError as exc:
-        _cleanup([bin_tmp, cue_tmp, checksum_tmp, pq_tmp])
+        _cleanup([bin_tmp, cue_tmp, checksum_tmp, pq_tmp, cdt_tmp])
         return WriteResult(ok=False, message=str(exc))
 
     os.replace(bin_tmp, final_bin)
     os.replace(checksum_tmp, final_checksum)
     os.replace(pq_tmp, final_pq)
+    if cdtext_result.packs is not None:
+        os.replace(cdt_tmp, final_cdt)
     os.replace(cue_tmp, final_cue)
 
     try:
         read_strict(final_cue, allow_unverified=False)
     except BinCueError as exc:
-        _cleanup([final_bin, final_cue, final_checksum, final_pq])
+        _cleanup([final_bin, final_cue, final_checksum, final_pq, final_cdt])
         return WriteResult(ok=False, message=tr("Internal error: the export did not pass its "
                                                  "own round-trip check (%s).") % exc)
 
-    warn = [tr("The disc exceeds 79:59:74 (overburn).")] if status == "warn" else []
+    warn = ([tr("The disc exceeds 79:59:74 (overburn).")] if status == "warn" else []) + cdtext_warnings
     return WriteResult(ok=True, bin_path=final_bin, cue_path=final_cue,
                       checksum_path=final_checksum, pq_sheet_path=final_pq,
                       padding_log=padding_log, warnings=warn,
-                      bin_md5=bin_md5, cue_md5=cue_md5, overburn=status, project=project)
+                      bin_md5=bin_md5, cue_md5=cue_md5, overburn=status, project=project,
+                      cdtext_path=final_cdt if cdtext_result.packs is not None else "",
+                      cdtext_packs=cdtext_pack_count)
 
 
 def _frames_text(frames: int) -> str:

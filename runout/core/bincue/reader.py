@@ -14,6 +14,7 @@ import os
 from dataclasses import dataclass, field
 
 from ...i18n import tr
+from . import cdtext as cdtext_module
 from . import cue as cue_module
 from .errors import (BinCueChecksumMismatch, BinCueError, BinCuePathError, BinCueStructureError,
                      BinCueUnverified)
@@ -90,6 +91,32 @@ def _check_index_order(tracks: list, total_frames: int) -> None:
             last = frame
 
 
+def _check_cdtext(cue_path: str, cdtext_filename: str) -> None:
+    """Fase adicional, solo si el .cue trae CDTEXTFILE (si no, no se toca nada:
+    un .cue sin esta directiva es tan válido como antes de que existiera
+    esta característica). Comprueba el CRC de cada paquete (ver
+    docs/cdtext_spec.md §3) y la forma fija que escribe siempre nuestro
+    propio creador (los 3 últimos paquetes son el bloque Size Information)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(cue_path)), cdtext_filename)
+    if not os.path.isfile(path):
+        raise BinCueStructureError(tr("The .cdt referenced by the .cue does not exist: %s") % path)
+    with open(path, "rb") as f:
+        data = f.read()
+    if len(data) == 0 or len(data) % 18 != 0:
+        raise BinCueStructureError(
+            tr("%s is not a valid CD-Text file: its size is not a multiple of 18 bytes.") % path)
+    for i in range(0, len(data), 18):
+        pack = data[i:i + 18]
+        if cdtext_module.pack_crc(pack[:16]) != pack[16:]:
+            raise BinCueStructureError(tr("%s has a CD-Text pack with an invalid CRC.") % path)
+    last3 = data[-54:]
+    valid_tail = all(last3[i * 18] == cdtext_module.PACK_SIZE_INFO and last3[i * 18 + 1] == i
+                     for i in range(3))
+    if not valid_tail:
+        raise BinCueStructureError(
+            tr("%s does not end with a valid CD-Text Size Information block.") % path)
+
+
 def read_strict(cue_path: str, *, allow_unverified: bool = False) -> BinCueDisc:
     # Fase 1: el .cue en sí + la seguridad de la directiva FILE (dentro de parse_cue,
     # vía cue.safe_bin_filename, antes de que aquí se toque el sistema de archivos).
@@ -109,6 +136,8 @@ def read_strict(cue_path: str, *, allow_unverified: bool = False) -> BinCueDisc:
             % (bin_path, BYTES_PER_FRAME))
     total_frames = size // BYTES_PER_FRAME
     _check_index_order(sheet.tracks, total_frames)
+    if sheet.cdtext_filename:
+        _check_cdtext(cue_path, sheet.cdtext_filename)
 
     # Fase 3: verificación MD5, obligatoria antes de dar nada por válido.
     expected = sheet.bin_md5 or _find_checksum_hash(cue_path, sheet.bin_filename)

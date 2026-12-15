@@ -49,6 +49,7 @@ class CueTrack:
 class CueSheet:
     bin_filename: str = ""
     bin_md5: str = ""
+    cdtext_filename: str = ""
     catalog: str = ""
     performer: str = ""
     title: str = ""
@@ -56,8 +57,11 @@ class CueSheet:
     tracks: list = field(default_factory=list)
 
 
-def serialize_cue(project, bin_filename: str, bin_md5: str) -> str:
-    lines = [
+def serialize_cue(project, bin_filename: str, bin_md5: str, cdtext_filename: str = "") -> str:
+    lines = []
+    if cdtext_filename:
+        lines.append("CDTEXTFILE %s" % _q(cdtext_filename))
+    lines += [
         'REM GENERATOR "runout"',
         'REM BIN_MD5 "%s"' % bin_md5,
     ]
@@ -136,6 +140,8 @@ def parse_cue(text: str) -> CueSheet:
             sheet.catalog = rest[0]
         elif kw == "FILE" and rest:
             sheet.bin_filename = safe_bin_filename(rest[0])
+        elif kw == "CDTEXTFILE" and rest:
+            sheet.cdtext_filename = safe_bin_filename(rest[0])
         elif kw == "TRACK" and rest:
             if track is not None:
                 sheet.tracks.append(track)

@@ -13,13 +13,15 @@ from ..redbook import frame_to_mmssff
 
 
 def render_pq_sheet(project, bin_md5: str, cue_md5: str, padding_log: dict,
-                    overburn: str) -> str:
+                    overburn: str, cdtext_packs: int = 0) -> str:
     lines = [
         "%s %s — PQ Sheet" % (APP_NAME, __version__),
         tr("Generated: %s") % _dt.datetime.now().isoformat(timespec="seconds"),
         "",
         "MD5 (.bin): %s" % bin_md5,
         "MD5 (.cue): %s" % cue_md5,
+        tr("CD-Text: %d packs") % cdtext_packs if cdtext_packs
+            else tr("CD-Text: not included"),
         "",
     ]
     if project.catalog:
