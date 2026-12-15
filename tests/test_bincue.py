@@ -471,5 +471,63 @@ def test_checksum_md5_sidecar_file_is_also_accepted(tmp_path):
     assert disc.verified
 
 
+# --- CD-Text (ver también tests/test_cdtext.py para el generador de paquetes en sí) ----
+
+def test_write_master_includes_a_valid_cdtext_file_when_there_is_data(tmp_path):
+    p1 = str(tmp_path / "01.wav")
+    _wav(p1, 400, 1)
+    t1 = _track(1, p1, isrc=ISRC_1, performer="Artist")
+    project = _project([t1], album_title="Album", performer="Artist", catalog=CATALOG)
+
+    dest = str(tmp_path / "out")
+    result = write_master(project, dest, "album")
+    assert result.ok, result.message
+    assert result.cdtext_path and os.path.isfile(result.cdtext_path)
+    assert os.path.getsize(result.cdtext_path) % 18 == 0
+
+    with open(result.cue_path, encoding="latin-1") as f:
+        cue_text = f.read()
+    assert 'CDTEXTFILE "album.cdt"' in cue_text
+
+    # re-comprobación independiente (write_master ya hizo su propia autocomprobación)
+    disc = reader.read_strict(result.cue_path)
+    assert disc.verified and disc.cue.cdtext_filename == "album.cdt"
+
+
+def test_write_master_without_any_cdtext_data_produces_no_cdt_file(tmp_path):
+    p1 = str(tmp_path / "01.wav")
+    _wav(p1, 400, 1)
+    t1 = _track(1, p1, title="", isrc="")   # sin título, intérprete ni ISRC
+    project = _project([t1])   # sin álbum, intérprete ni catálogo tampoco
+
+    dest = str(tmp_path / "out")
+    result = write_master(project, dest, "album")
+    assert result.ok, result.message
+    assert result.cdtext_path == ""
+    assert not os.path.exists(str(tmp_path / "out" / "album.cdt"))
+    with open(result.cue_path, encoding="latin-1") as f:
+        assert "CDTEXTFILE" not in f.read()
+
+
+def test_corrupting_the_cdt_file_is_caught_by_read_strict(tmp_path):
+    p1 = str(tmp_path / "01.wav")
+    _wav(p1, 400, 1)
+    t1 = _track(1, p1, isrc=ISRC_1, performer="Artist")
+    project = _project([t1], album_title="Album", performer="Artist")
+
+    dest = str(tmp_path / "out")
+    result = write_master(project, dest, "album")
+    assert result.ok, result.message
+
+    with open(result.cdtext_path, "r+b") as f:
+        f.seek(5)
+        byte = f.read(1)
+        f.seek(5)
+        f.write(bytes([byte[0] ^ 0xFF]))
+
+    with pytest.raises(BinCueStructureError):
+        reader.read_strict(result.cue_path)
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))
